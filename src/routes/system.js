@@ -17,7 +17,7 @@ router.get('/health', (req, res) => {
 router.get('/system/status', (req, res) => {
   res.json({
     name: 'TuneCraft API',
-    version: '1.0.0',
+    version: require('../../package.json').version,
     status: 'operational',
     node: process.version,
     uptime: Math.floor(process.uptime()),

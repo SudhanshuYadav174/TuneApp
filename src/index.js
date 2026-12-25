@@ -1,6 +1,6 @@
 /**
  * TuneCraft Backend - Main Server
- * Provides music search and streaming via yt-search + ytdl-core.
+ * Provides music search and streaming via yt-search and server-side audio resolution.
  * No YouTube API key required for basic streaming!
  */
 require('dotenv').config();
@@ -48,7 +48,7 @@ app.use('/api', systemRoutes);
 app.get('/', (req, res) => {
   res.json({
     name: 'TuneCraft API',
-    version: '1.2.0-visionos-pure',
+    version: require('../package.json').version,
     status: 'running',
     endpoints: ['/api/search', '/api/tracks', '/api/health'],
   });

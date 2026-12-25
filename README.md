@@ -16,7 +16,7 @@
 - 🎧 **Zero Audio Ads**: Pure, uninterrupted high-quality music streaming.
 - 📱 **True Background Audio**: Patched ExoPlayer native foreground service (`FOREGROUND_SERVICE_MEDIA_PLAYBACK`) keeping music alive with the screen off or app minimized.
 - 🌙 **Modern OLED Dark Aesthetic**: Matte black (`#08080A`) interface with vibrant Electric Blue (`#2F80ED`) neon accents and floating capsule navigation dock.
-- ⚡ **Multi-Tier Audio Extraction**: Direct VisionOS InnerTube + Distube Ytdl engine delivering direct M4A audio streams in under 500ms.
+- ⚡ **Multi-Tier Audio Extraction**: VisionOS with a yt-dlp fallback and server-side range streaming.
 - 🔄 **Quota-Resilient Search**: Official YouTube Data API v3 integration with an automatic fallback to scraper (`yt-search`) whenever Google Cloud's 100 queries/day quota is reached.
 - 👥 **Personalized Profile Onboarding**: 2D minimalist lo-fi illustrated avatars (DiceBear CDN) and custom image upload (`expo-image-picker`).
 - 🌟 **Dedicated Curation & Artist Hub**: Dedicated views for top international artists (Kendrick Lamar, The Weeknd, Drake, Kanye West, Travis Scott, Billie Eilish) and curated hero playlists (Discover Weekly, Day-Starter Beats, Starboy Radio) with persistent floating mini player controls.
@@ -55,7 +55,8 @@ The backend acts as an ultra-fast audio resolution engine and proxy, avoiding he
 |---|---|---|
 | `GET` | `/api/system/health` | Health check & uptime monitor |
 | `GET` | `/api/search?q={query}&type={genre}` | Music search with in-memory caching & scraper fallback |
-| `GET` | `/api/tracks/:id/stream` | Resolves direct M4A audio stream URLs via VisionOS client |
+| `GET` | `/api/tracks/:id/stream` | Returns the backend audio URL |
+| `GET` | `/api/tracks/:id/audio` | Streams the selected audio and forwards byte ranges |
 
 #### 1. Search Music
 ```http
@@ -86,18 +87,24 @@ GET /api/tracks/tvTRZJ-4EyI/stream
 **Response:**
 ```json
 {
-  "url": "https://rr2---sn-4g5edn6r.googlevideo.com/videoplayback?expire=...",
-  "quality": "130kbps",
-  "mimeType": "audio/mp4"
+  "url": "https://tuneapp.onrender.com/api/tracks/tvTRZJ-4EyI/audio",
+  "duration": 0,
+  "cached": false
 }
 ```
 
 ---
 
+## Render playback deployment
+
+Use Node 22 or 24 and Python 3.11+ with pip. The build command is `npm ci` and the start command is `npm start`. The install script puts pinned Python packages in .player. Keep YOUTUBE_API_KEY in Render for search. RENDER_EXTERNAL_URL supplies the public origin. Set PUBLIC_URL for other hosts. Playback now uses server bandwidth.
+
+Run `npm test` for local checks. After deployment, verify the root reports 1.3.0 and request a byte range for a playable track. A 206 response should include Content-Range and audio bytes. The stream lookup alone does not verify audio availability. Duration is in seconds when known. Unavailable tracks can return 502.
+
 ## 🛠️ Local Backend Setup
 
 ### Prerequisites
-- Node.js 18 or higher
+- Node.js 22 or 24, Python 3.11+ with pip
 - npm or yarn
 
 ### 1. Clone & Install
@@ -112,7 +119,7 @@ Create a `.env` file in the root of `TuneApp`:
 ```env
 PORT=3000
 YOUTUBE_API_KEY=your_optional_youtube_api_key
-YT_COOKIE=your_optional_cookie_string
+PUBLIC_URL=http://localhost:3000
 NODE_ENV=development
 ```
 *(Note: If `YOUTUBE_API_KEY` is omitted or its daily quota is exhausted, the server automatically routes queries through the built-in scraper fallback without breaking!)*
