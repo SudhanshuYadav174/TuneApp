@@ -4,16 +4,29 @@ const path = require('node:path');
 const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 
+function failureReason(error) {
+  const detail = error.stderr || '';
+  if (error.killed || /timed out/i.test(detail)) return 'timeout';
+  if (/sign in|login required/i.test(detail)) return 'login_required';
+  if (/not available in your country/i.test(detail)) return 'region_restricted';
+  if (/video unavailable|private video|removed/i.test(detail)) return 'unavailable';
+  if (/format is not available|no video formats/i.test(detail)) return 'no_audio_format';
+  if (/no module named/i.test(detail)) return 'missing_dependency';
+  if (/HTTP Error (403|429)/.test(detail)) return 'provider_rejected';
+  if (error.status) return 'media_' + error.status;
+  return error.stderr ? 'resolver_failed' : 'stream_failed';
+}
+
 async function resolveAudio(id) {
   const { stdout } = await promisify(execFile)('python3', [
-    '-m', 'yt_dlp', '--ignore-config', '--no-playlist', '--no-cache-dir',
+    '-m', 'yt_dlp', '--ignore-config', '--no-playlist', '--cache-dir', path.resolve(__dirname, '../.player-cache'),
     '--js-runtimes', 'node', '--socket-timeout', '5', '--retries', '0',
     '--extractor-retries', '0', '--no-warnings', '--print',
     '%(.{url,duration,http_headers,ext})j', '-f',
     'bestaudio[ext=m4a][protocol=https]/bestaudio[protocol=https]',
     'https://www.youtube.com/watch?v=' + id,
   ], {
-    timeout: 15000, killSignal: 'SIGKILL',
+    timeout: 32000, killSignal: 'SIGKILL',
     env: { PATH: process.env.PATH, PYTHONPATH: path.resolve(__dirname, '../.player') },
   });
   const info = JSON.parse(stdout);
@@ -88,7 +101,7 @@ function registerPlayer(router, fast, fallback = resolveAudio) {
           await upstream.body?.cancel();
           if (cache.get(id)?.stream === stream) cache.delete(id);
           if (!attempt && [401,403,404,410].includes(upstream.status)) continue;
-          throw new Error('Upstream failed');
+          throw Object.assign(new Error('Upstream failed'), { status: upstream.status });
         }
         res.status(upstream.status);
         for (const key of ['content-type','content-length','content-range','accept-ranges']) {
@@ -106,7 +119,7 @@ function registerPlayer(router, fast, fallback = resolveAudio) {
       if (res.destroyed) return;
       console.warn('Audio unavailable', id, error.name, error.code || '');
       if (res.headersSent) return res.destroy();
-      res.status(502).json({ error: 'Audio unavailable', id });
+      res.status(502).json({ error: 'Audio unavailable', id, reason: failureReason(error) });
     }
   });
 }
